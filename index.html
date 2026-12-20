@@ -1,0 +1,1944 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Haberci Simülatörü</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(15, 23, 42, 0.9);
+    --border: rgba(212, 175, 55, 0.5);
+    --gold: #d4af37;
+    --gold-hi: #fde68a;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #gameCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    z-index: 1;
+    background: var(--bg);
+  }
+
+  /* Sol alt yarı-yüzen joystick dokunma alanı */
+  #joyZone {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 38vw;
+    height: 55%;
+    z-index: 8;
+    touch-action: none;
+  }
+
+  /* ===== HUD ===== */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(8px, var(--sat)) max(12px, var(--sar)) max(10px, var(--sab)) max(12px, var(--sal));
+  }
+  #hudTop {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
+  @media (orientation: landscape) {
+    #hudTop {
+      padding-left: max(58px, calc(var(--sal) + 48px));
+    }
+    #hudBottom {
+      padding: 0 max(42px, var(--sar)) max(14px, var(--sab)) max(42px, var(--sal));
+    }
+  }
+  .topRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .grp {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    pointer-events: auto;
+  }
+  .pill {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  }
+  .pill.gold { color: var(--gold-hi); }
+  .pill.ok { color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+  button.pill {
+    cursor: pointer;
+    font-family: inherit;
+    color: var(--gold-hi);
+    touch-action: manipulation;
+  }
+  button.pill:active {
+    transform: scale(0.95);
+    background: rgba(212, 175, 55, 0.25);
+  }
+  .meter {
+    background: var(--panel);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    padding: 4px 8px;
+    min-width: 74px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  .meterTop {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .meterTop b { color: var(--text); }
+  .bar {
+    height: 4px;
+    background: #060913;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--ok);
+    transition: width 0.15s linear;
+  }
+
+  #orderBanner {
+    display: none;
+    pointer-events: auto;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    max-width: 100%;
+    background: linear-gradient(135deg, rgba(212, 175, 55, 0.24), rgba(239, 68, 68, 0.2));
+    border: 1.5px solid var(--gold);
+    border-radius: 12px;
+    padding: 5px 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  }
+  #orderBanner.active { display: flex; }
+  #orderBanner.ring { animation: ringPulse 0.7s infinite alternate; }
+  @keyframes ringPulse {
+    from { border-color: var(--gold); box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+    to { border-color: #f87171; box-shadow: 0 0 14px rgba(239, 68, 68, 0.6); }
+  }
+  #orderTitle { font-size: 9px; font-weight: 900; color: var(--gold-hi); text-transform: uppercase; letter-spacing: 0.4px; }
+  #orderDesc { font-size: 11px; font-weight: 700; color: #fff; line-height: 1.25; }
+  #orderTimerWrap { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 48px; }
+  #orderTime { font-size: 10px; font-weight: 900; color: var(--warn); }
+
+  /* ===== ALT KONTROLLER ===== */
+  #hudBottom {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+  }
+  #joy {
+    pointer-events: auto;
+    width: 110px;
+    height: 110px;
+    min-width: 110px;
+    min-height: 110px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.65);
+    border: 2px solid rgba(212, 175, 55, 0.65);
+    position: relative;
+    touch-action: none;
+    flex: 0 0 auto;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  #knob {
+    position: absolute;
+    width: 44px;
+    height: 44px;
+    left: 31px;
+    top: 31px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #fef08a, #d4af37 72%, #854d0e);
+    border: 2px solid #fff8d6;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  #inv {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 14px;
+    padding: 6px 8px;
+    flex: 0 0 auto;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  }
+  .slot {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+    border-radius: 11px;
+    background: rgba(7, 11, 20, 0.88);
+    border: 1.5px solid rgba(148, 163, 184, 0.28);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .slot.filled {
+    border-color: rgba(212, 175, 55, 0.65);
+    background: rgba(212, 175, 55, 0.14);
+  }
+  .slot.active {
+    border-color: #fde047;
+    box-shadow: 0 0 12px rgba(253, 224, 71, 0.45);
+    background: rgba(212, 175, 55, 0.26);
+  }
+  .slot small {
+    font-size: 7.5px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 2px;
+    max-width: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #actionBtn {
+    pointer-events: auto;
+    width: 92px;
+    height: 92px;
+    min-width: 92px;
+    min-height: 92px;
+    border-radius: 24px;
+    border: 2px solid var(--gold);
+    background: linear-gradient(145deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+    color: var(--gold-hi);
+    font-family: inherit;
+    font-weight: 900;
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    text-align: center;
+    padding: 4px;
+    flex: 0 0 auto;
+    touch-action: manipulation;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+  #actionBtn.hot {
+    background: linear-gradient(145deg, #fde68a, #d4af37);
+    color: #0b1120;
+    border-color: #fffbeb;
+    box-shadow: 0 0 22px rgba(253, 230, 138, 0.55);
+  }
+  #actionIco { font-size: 25px; line-height: 1; }
+
+  @media (max-width: 420px) {
+    #joy { width: 96px; height: 96px; min-width: 96px; min-height: 96px; }
+    #knob { width: 40px; height: 40px; left: 26px; top: 26px; }
+    #actionBtn { width: 82px; height: 82px; min-width: 82px; min-height: 82px; border-radius: 22px; }
+    .slot { width: 40px; height: 40px; min-width: 40px; min-height: 40px; font-size: 16px; }
+  }
+
+  /* ===== TOAST ===== */
+  #toast {
+    position: fixed;
+    left: 50%;
+    top: max(70px, calc(var(--sat) + 64px));
+    transform: translateX(-50%);
+    z-index: 30;
+    pointer-events: none;
+    background: rgba(11, 17, 32, 0.94);
+    border: 1px solid var(--gold);
+    color: var(--gold-hi);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+    max-width: 92vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ===== SİNİR KIRMIZI VİGNETTE ===== */
+  #angerVignette {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(239, 68, 68, 0) 45%, rgba(220, 38, 38, 0.72) 100%);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  #angerVignette.flash { opacity: 1; }
+
+  /* ===== MODAL SEÇİCİ ===== */
+  #pickerOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(5, 8, 16, 0.84);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #pickerOverlay.open { display: flex; }
+  .pickerCard {
+    width: 100%;
+    max-width: 460px;
+    max-height: 88%;
+    overflow-y: auto;
+    background: linear-gradient(180deg, #1e293b, #0f172a);
+    border: 1.5px solid var(--gold);
+    border-radius: 20px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .pickerCard h2 { margin: 0 0 4px; font-size: 18px; color: var(--gold-hi); }
+  .pickerCard p { margin: 0 0 12px; font-size: 12px; color: var(--muted); }
+  .pickerGrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .pickerOpt {
+    background: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 12px;
+    padding: 9px 6px;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    touch-action: manipulation;
+  }
+  .pickerOpt span.e { font-size: 20px; }
+  .pickerOpt small { font-size: 8.5px; color: var(--muted); }
+  .pickerOpt:active { background: var(--gold); color: #0b1120; }
+  .btnClose {
+    width: 100%;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.38);
+    background: transparent;
+    color: var(--muted);
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  /* ===== EFSANEVİ SİNEMATİK GİRİŞ EKRANI ===== */
+  #intro {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: radial-gradient(circle at 50% 42%, #1d1812 0%, #0b1120 55%, #03050a 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 20px;
+    cursor: pointer;
+    pointer-events: auto !important;
+    touch-action: manipulation;
+    transition: opacity 0.3s ease;
+  }
+  #intro.hide {
+    opacity: 0;
+    pointer-events: none !important;
+    visibility: hidden;
+    display: none !important;
+  }
+  #introCanvas,
+  .godRays,
+  .introGlow,
+  .emblemWrap,
+  .emblemRing,
+  .emblemInner,
+  .introTitle,
+  .introLine,
+  .introSub {
+    pointer-events: none !important;
+  }
+  #introCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+  .godRays {
+    position: absolute;
+    inset: -30%;
+    background: repeating-conic-gradient(
+      from 0deg at 50% 45%,
+      rgba(212, 175, 55, 0.08) 0deg 8deg,
+      rgba(212, 175, 55, 0) 8deg 26deg
+    );
+    z-index: 2;
+    animation: raySpin 36s linear infinite;
+  }
+  @keyframes raySpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  .introGlow {
+    position: absolute;
+    width: 60vmax;
+    height: 60vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.18) 0%, rgba(212, 175, 55, 0) 68%);
+    z-index: 3;
+    animation: glowPulse 4.5s ease-in-out infinite alternate;
+  }
+  @keyframes glowPulse {
+    from { transform: scale(0.9); opacity: 0.7; }
+    to { transform: scale(1.12); opacity: 1; }
+  }
+  .introContent {
+    position: relative;
+    z-index: 950;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    max-width: 660px;
+    width: 100%;
+    pointer-events: none !important;
+  }
+  .emblemWrap {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+  }
+  .emblemRing {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px dashed rgba(253, 230, 138, 0.75);
+    animation: raySpin 14s linear infinite reverse;
+  }
+  .emblemInner {
+    font-size: 38px;
+    filter: drop-shadow(0 0 16px rgba(253, 230, 138, 0.7));
+    animation: floatBadge 3.2s ease-in-out infinite;
+  }
+  @keyframes floatBadge {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
+  .introTitle {
+    margin: 0;
+    font-size: clamp(28px, 6.4vw, 54px);
+    font-weight: 900;
+    letter-spacing: 2.5px;
+    line-height: 1.06;
+    text-transform: uppercase;
+    background: linear-gradient(110deg, #8a6d1f 0%, #d4af37 22%, #fff8d6 48%, #fde68a 58%, #9a7414 82%, #8a6d1f 100%);
+    background-size: 240% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 6px 20px rgba(0, 0, 0, 0.9));
+    animation: shimmer 4s linear infinite;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% center; }
+    100% { background-position: -200% center; }
+  }
+  .introLine {
+    width: min(260px, 65vw);
+    height: 2px;
+    margin: 10px 0 8px;
+    background: linear-gradient(90deg, rgba(212, 175, 55, 0), rgba(253, 230, 138, 0.95), rgba(212, 175, 55, 0));
+  }
+  .introSub {
+    margin: 0 0 22px;
+    font-size: clamp(11px, 2.4vw, 14px);
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #cbd5e1;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  }
+  #startBtn {
+    position: relative;
+    z-index: 99999;
+    pointer-events: auto !important;
+    min-width: 244px;
+    padding: 16px 42px;
+    border: 2px solid #fff8d6;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #fde68a 0%, #d4af37 56%, #9a7414 100%);
+    color: #0b1120;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #5c4308, 0 0 36px rgba(212, 175, 55, 0.6), 0 14px 30px rgba(0, 0, 0, 0.78);
+    touch-action: manipulation;
+  }
+  #startBtn:active {
+    transform: translateY(3px);
+    box-shadow: 0 3px 0 #5c4308, 0 0 24px rgba(253, 230, 138, 0.8);
+  }
+  @media (max-height: 430px) and (orientation: landscape) {
+    .emblemWrap { width: 58px; height: 58px; margin-bottom: 6px; }
+    .emblemInner { font-size: 28px; }
+    .introSub { margin-bottom: 14px; }
+    #startBtn { padding: 12px 34px; font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="joyZone" aria-hidden="true"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hudTop">
+    <div class="topRow">
+      <div class="grp">
+        <span class="pill gold" id="dayPill">Gün 1</span>
+        <span class="pill ok" id="scorePill">0 Puan</span>
+        <div class="meter">
+          <div class="meterTop"><span>Makam</span><b id="cleanTxt">100%</b></div>
+          <div class="bar"><i id="cleanBar" style="background:#38bdf8;"></i></div>
+        </div>
+        <div class="meter">
+          <div class="meterTop"><span>Bulaşık</span><b id="dishTxt">0/5</b></div>
+          <div class="bar"><i id="dishBar" style="width:0%;background:#22c55e;"></i></div>
+        </div>
+        <div class="meter" id="angerMeter">
+          <div class="meterTop"><span>Sinir</span><b id="angerTxt">0%</b></div>
+          <div class="bar"><i id="angerBar" style="width:0%;background:#22c55e;"></i></div>
+        </div>
+      </div>
+
+      <div class="grp">
+        <button type="button" class="pill" id="faceBtn">🤳 Surat Ekle</button>
+        <button type="button" class="pill" id="doorBtn">🚪 Kapı</button>
+        <button type="button" class="pill" id="muteBtn">🔊</button>
+      </div>
+    </div>
+
+    <div id="orderBanner">
+      <span style="font-size:18px;">🔔</span>
+      <div style="flex:1;min-width:0;">
+        <div id="orderTitle">Komutan Zili!</div>
+        <div id="orderDesc">Makam Odasına git ve emri al.</div>
+      </div>
+      <div id="orderTimerWrap">
+        <span id="orderTime">90sn</span>
+        <div class="bar" style="width:100%;"><i id="orderBar" style="background:#f59e0b;"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hudBottom">
+    <div id="joy" aria-label="Joystick"><div id="knob"></div></div>
+
+    <div id="inv" aria-label="Envanter">
+      <div class="slot active" data-i="0"></div>
+      <div class="slot" data-i="1"></div>
+      <div class="slot" data-i="2"></div>
+    </div>
+
+    <button type="button" id="actionBtn">
+      <span id="actionIco">✋</span>
+      <span id="actionLbl">Etkileşim</span>
+    </button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="angerVignette" aria-hidden="true"></div>
+
+<!-- SİNEMATİK GİRİŞ EKRANI -->
+<div id="intro" onclick="window.startGame && window.startGame(event)">
+  <div class="godRays" aria-hidden="true"></div>
+  <canvas id="introCanvas" aria-hidden="true"></canvas>
+  <div class="introGlow" aria-hidden="true"></div>
+  <div class="introContent">
+    <div class="emblemWrap">
+      <div class="emblemRing"></div>
+      <div class="emblemInner">🛡️</div>
+    </div>
+    <h1 class="introTitle">HABERCİ SİMÜLATÖRÜ</h1>
+    <div class="introLine"></div>
+    <p class="introSub">GÖLGELERİN VE ÇAYIN ARASINDA</p>
+    <button type="button" id="startBtn" onclick="event.stopPropagation(); window.startGame && window.startGame(event);">OYUNA BAŞLA</button>
+  </div>
+</div>
+
+<!-- İSTASYON MENÜSÜ -->
+<div id="pickerOverlay">
+  <div class="pickerCard">
+    <h2 id="pickerTitle">İstasyon</h2>
+    <p id="pickerSub">Seçim yap</p>
+    <div class="pickerGrid" id="pickerGrid"></div>
+    <button type="button" class="btnClose" id="pickerClose">Kapat</button>
+  </div>
+</div>
+
+<input type="file" id="faceInput" accept="image/*" hidden>
+
+<script>
+(() => {
+  'use strict';
+
+  try {
+    // ==================== GÜVENLİ DEPOLAMA & SES ====================
+    const FACE_KEY = 'haberci_sim_face_v3';
+    const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+
+    let audioCtx = null;
+    let muted = false;
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      } catch (_) {}
+    }
+    function beep(freq, dur, type = 'sine', vol = 0.08, delay = 0) {
+      if (muted || !audioCtx) return;
+      try {
+        const t0 = audioCtx.currentTime + delay;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t0);
+        o.stop(t0 + dur + 0.02);
+      } catch (_) {}
+    }
+    const sfxBell = () => { beep(880, 0.16, 'triangle', 0.12, 0); beep(1174, 0.22, 'triangle', 0.12, 0.16); beep(880, 0.2, 'triangle', 0.1, 0.36); };
+    const sfxOk = () => { beep(523, 0.08, 'sine', 0.08, 0); beep(784, 0.14, 'sine', 0.09, 0.08); };
+    const sfxFail = () => { beep(220, 0.15, 'sawtooth', 0.07, 0); beep(165, 0.18, 'sawtooth', 0.07, 0.12); };
+    const sfxDoor = () => { beep(190, 0.11, 'triangle', 0.07, 0); beep(140, 0.12, 'triangle', 0.06, 0.06); };
+    const sfxSweep = () => { beep(320 + Math.random() * 90, 0.07, 'triangle', 0.06, 0); };
+    const sfxBubble = () => { beep(520 + Math.random() * 220, 0.08, 'sine', 0.06, 0); };
+
+    // ==================== ÜRÜN KATALOĞU & ÇEŞİTLİ EMİR HAVUZU ====================
+    const ITEMS = {
+      supurge:       { name: 'Süpürge', icon: '🧹', short: 'Süpür.' },
+      yumurta:       { name: 'Yumurta', icon: '🥚', short: 'Yum.' },
+      domates:       { name: 'Domates', icon: '🍅', short: 'Dom.' },
+      sut:           { name: 'Süt', icon: '🥛', short: 'Süt' },
+      makarna_ham:   { name: 'Kuru Makarna', icon: '📦', short: 'K.Mak' },
+      love66:        { name: 'Love 66', icon: '🍒', short: 'L66' },
+      ladykiller:    { name: 'Lady Killer', icon: '🍓', short: 'Lady' },
+      komur:         { name: 'Kömür', icon: '🪨', short: 'Kömür' },
+      biskuvi:       { name: 'Bisküvi', icon: '🍪', short: 'Bisk.' },
+      olala:         { name: 'Olala Kek', icon: '🧁', short: 'Olala' },
+      bitkicayi:     { name: 'Bitki Çayı', icon: '🌿', short: 'B.Çay' },
+      menemen:       { name: 'Menemen', icon: '🥘', short: 'Menem.' },
+      omlet:         { name: 'Omlet', icon: '🍳', short: 'Omlet' },
+      makarna:       { name: 'Makarna', icon: '🍝', short: 'Makar.' },
+      sicakcikolata: { name: 'Sıcak Çikolata', icon: '🍫', short: 'S.Çik' },
+      sahlep:        { name: 'Sahlep', icon: '🥤', short: 'Sahlep' },
+      filtrekahve:   { name: 'Filtre Kahve', icon: '☕', short: 'F.Kah' },
+      nargile_love:  { name: 'Love 66 Nargile', icon: '💨', short: 'N.L66' },
+      nargile_lady:  { name: 'Lady K. Nargile', icon: '🌫️', short: 'N.Lady' },
+      cay:           { name: 'Çay', icon: '🍵', short: 'Çay' },
+      ayran:         { name: 'Ayran', icon: '🥛', short: 'Ayran' },
+      evrak:         { name: 'Arşiv Evrakı', icon: '📁', short: 'Evrak' }
+    };
+
+    const ORDER_POOL = [
+      { id: 'tea_nargile', text: 'Love 66 nargile ve Gazino çayı getir!', need: ['nargile_love', 'cay'], time: 100 },
+      { id: 'menemen_set', text: 'Tüpte menemen, filtre kahve ve Olala kek!', need: ['menemen', 'filtrekahve', 'olala'], time: 120 },
+      { id: 'lady_choco',  text: 'Lady Killer nargile ile sıcak çikolata yap.', need: ['nargile_lady', 'sicakcikolata'], time: 100 },
+      { id: 'pasta_herb',  text: 'Makarna pişir, yanına bitki çayı getir.', need: ['makarna', 'bitkicayi'], time: 95 },
+      { id: 'sahlep_bisk', text: 'Tüpte sahlep yap, bisküviyle getir!', need: ['sahlep', 'biskuvi'], time: 90 },
+      { id: 'omlet_ayran', text: 'Omlet ve soğuk ayran getir.', need: ['omlet', 'ayran'], time: 90 },
+      { id: 'evrak_cay',   text: 'Arşivden evrak al, çayla birlikte getir.', need: ['evrak', 'cay'], time: 85 },
+      { id: 'dish_clear',  text: 'Lavabodaki bulaşıkları temizle (0/5)!', need: [], type: 'DISH_CLEAR', time: 65 }
+    ];
+    let lastOrderId = '';
+
+    // ==================== GENİŞLETİLMİŞ HARİTA & ODALAR ====================
+    const ROOMS = {
+      gazino:   { x: 50,  y: 44,  w: 380, h: 226, label: 'GAZİNO',               labelCol: '#a7f3d0' },
+      corridor: { x: 50,  y: 288, w: 660, h: 146, label: 'UZUN KORİDOR',         labelCol: '#cbd5e1' },
+      haberci:  { x: 50,  y: 452, w: 420, h: 258, label: 'HABERCİ ODASI (4 m²)', labelCol: '#fde68a' },
+      arsiv:    { x: 488, y: 452, w: 222, h: 258, label: 'ARŞİV & KANTİN',       labelCol: '#bae6fd' },
+      makam:    { x: 728, y: 94,  w: 442, h: 520, label: 'MAKAM ODASI',          labelCol: '#fca5a5' }
+    };
+
+    const DOORWAYS = [
+      { x: 185, y: 262, w: 110, h: 36 }, // Gazino <-> Koridor
+      { x: 205, y: 426, w: 110, h: 36 }, // Koridor <-> Haberci
+      { x: 544, y: 426, w: 110, h: 36 }, // Koridor <-> Arşiv & Kantin
+      { x: 702, y: 306, w: 36,  h: 110 } // Koridor <-> Makam
+    ];
+
+    const DOORS = [
+      { name: 'Gazino Kapısı',  hx: 185, hy: 279, len: 110, axis: 'x', openDir: -1, open: false, angle: 0, target: 0, block: { x: 185, y: 272, w: 110, h: 14 } },
+      { name: 'Haberci Kapısı', hx: 205, hy: 443, len: 110, axis: 'x', openDir:  1, open: false, angle: 0, target: 0, block: { x: 205, y: 436, w: 110, h: 14 } },
+      { name: 'Arşiv Kapısı',   hx: 544, hy: 443, len: 110, axis: 'x', openDir:  1, open: false, angle: 0, target: 0, block: { x: 544, y: 436, w: 110, h: 14 } },
+      { name: 'Makam Kapısı',   hx: 719, hy: 306, len: 110, axis: 'y', openDir:  1, open: false, angle: 0, target: 0, block: { x: 712, y: 306, w: 14, h: 110 } }
+    ];
+
+    // Arşiv & Kantin ile Makam Odası arasındaki katı (geçilmez) dikey bölme duvarı
+    const SOLID_WALLS = [
+      { x: 710, y: 434, w: 18, h: 276 }
+    ];
+
+    const STATIONS = [
+      { id: 'tup',       label: 'Küçük Tüp',        icon: '🔥', x: 72,  y: 472, w: 96,  h: 64,  range: 76 },
+      { id: 'kahve',     label: 'Kahve & Nargile',  icon: '☕', x: 344, y: 472, w: 104, h: 64,  range: 78 },
+      { id: 'lavabo',    label: 'Lavabo',           icon: '🚰', x: 66,  y: 576, w: 72,  h: 98,  range: 78 },
+      { id: 'buzdolabi', label: 'Buzdolabı',        icon: '🧊', x: 382, y: 574, w: 72,  h: 98,  range: 76 },
+      { id: 'cekmece',   label: 'Çekmeceler',       icon: '🗄️', x: 174, y: 636, w: 172, h: 56,  range: 80 },
+      { id: 'gazino',    label: 'Semaver & Tezgah', icon: '🍵', x: 120, y: 74,  w: 240, h: 64,  range: 82 },
+      { id: 'arsiv',     label: 'Arşiv Dolabı',     icon: '📁', x: 506, y: 626, w: 90,  h: 62,  range: 80 },
+      { id: 'kantin',    label: 'Kantin Rafı',      icon: '🍪', x: 608, y: 626, w: 86,  h: 62,  range: 80 },
+      { id: 'makam',     label: 'Komutan Masası',   icon: '🎖️', x: 856, y: 248, w: 196, h: 82,  range: 96 },
+      { id: 'supurge',   label: 'Süpürge Standı',   icon: '🧹', x: 760, y: 514, w: 68,  h: 68,  range: 80 }
+    ];
+
+    const PLANTS = [
+      { x: 78, y: 316 }, { x: 420, y: 314 }, { x: 672, y: 314 },
+      { x: 764, y: 140 }, { x: 1126, y: 570 }, { x: 78, y: 228 },
+      { x: 814, y: 484 }
+    ];
+
+    function canWalkTo(cx, cy, r) {
+      const wr = r * 0.45;
+      const pts = [
+        { x: cx - wr, y: cy - wr },
+        { x: cx + wr, y: cy - wr },
+        { x: cx - wr, y: cy + wr },
+        { x: cx + wr, y: cy + wr }
+      ];
+      for (const p of pts) {
+        const inRoom = Object.values(ROOMS).some(rm => p.x >= rm.x + 6 && p.x <= rm.x + rm.w - 6 && p.y >= rm.y + 6 && p.y <= rm.y + rm.h - 6);
+        const inDoor = DOORWAYS.some(d => p.x >= d.x - 2 && p.x <= d.x + d.w + 2 && p.y >= d.y - 2 && p.y <= d.y + d.h + 2);
+        if (!inRoom && !inDoor) return false;
+      }
+      // Katı bölme duvarları için sıkı AABB çarpışma kontrolü
+      for (const w of SOLID_WALLS) {
+        if (cx + r > w.x && cx - r < w.x + w.w && cy + r > w.y && cy - r < w.y + w.h) return false;
+      }
+      for (const d of DOORS) {
+        if (!d.open) {
+          const b = d.block;
+          if (cx + r > b.x && cx - r < b.x + b.w && cy + r > b.y && cy - r < b.y + b.h) return false;
+        }
+      }
+      for (const s of STATIONS) {
+        if (cx + r > s.x && cx - r < s.x + s.w && cy + r > s.y && cy - r < s.y + s.h) return false;
+      }
+      return true;
+    }
+
+    // ==================== CANVAS & PROSEDÜREL DOKULAR ====================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function makePattern(drawFn, size = 64) {
+      const oc = document.createElement('canvas');
+      oc.width = size; oc.height = size;
+      drawFn(oc.getContext('2d'), size);
+      return ctx.createPattern(oc, 'repeat');
+    }
+
+    const patParquet = makePattern((g, s) => {
+      g.fillStyle = '#5c3c24'; g.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 16) {
+        g.fillStyle = (y / 16) % 2 === 0 ? '#68442a' : '#53351f';
+        g.fillRect(0, y, s, 15);
+        g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, y + 15, s, 1);
+        g.fillRect((y / 16) % 2 === 0 ? 0 : 32, y, 1, 16);
+      }
+    }, 64);
+
+    const patKitchen = makePattern((g, s) => {
+      g.fillStyle = '#334155'; g.fillRect(0, 0, s, s);
+      const h = s / 2;
+      for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+        g.fillStyle = (x + y) % 2 === 0 ? '#3f4f66' : '#35445a';
+        g.fillRect(x * h + 1, y * h + 1, h - 2, h - 2);
+      }
+    }, 56);
+
+    const patCorridor = makePattern((g, s) => {
+      g.fillStyle = '#1e293b'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(148,163,184,0.12)'; g.strokeRect(1, 1, s - 2, s - 2);
+      g.fillStyle = 'rgba(255,255,255,0.03)'; g.fillRect(4, 4, s - 8, 5);
+    }, 52);
+
+    const patGazino = makePattern((g, s) => {
+      const h = s / 2;
+      g.fillStyle = '#1e423b'; g.fillRect(0, 0, s, s);
+      g.fillStyle = '#27544b'; g.fillRect(0, 0, h, h); g.fillRect(h, h, h, h);
+    }, 52);
+
+    const patArsiv = makePattern((g, s) => {
+      g.fillStyle = '#253347'; g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(148,163,184,0.15)'; g.strokeRect(0, 0, s / 2, s / 2); g.strokeRect(s / 2, s / 2, s / 2, s / 2);
+    }, 56);
+
+    // ==================== OYUN DURUMU ====================
+    let running = false;
+    let score = 0;
+    let day = 1;
+    let dirtyDishes = 0;
+    let washProgress = 0;
+    let inventory = [null, null, null];
+    let activeSlot = 0;
+    let activeOrder = null;
+    let bellTimer = 4;
+    let nearest = null;
+    let stoveTimer = 0;
+    let coffeeTimer = 0;
+    let commanderSpeakTimer = 0;
+    let commanderLine = '';
+    let commanderAnger = 0;
+    let angerWarnTimer = 0;
+    let angerFlashTimer = 0;
+
+    const dustSpots = [];
+    const smokeParticles = [];
+    const steamParticles = [];
+    const bubbleParticles = [];
+    const dustBurst = [];
+
+    const player = { x: 260, y: 556, r: 13, speed: 196, phase: 0, sweepTimer: 0 };
+    const cam = { x: player.x, y: player.y };
+
+    function spawnDirt(count = 1) {
+      const zones = [
+        { x1: 790, x2: 1110, y1: 370, y2: 560, room: 'makam' },
+        { x1: 110, x2: 650,  y1: 320, y2: 400, room: 'corridor' },
+        { x1: 120, x2: 360,  y1: 520, y2: 600, room: 'haberci' },
+        { x1: 515, x2: 685,  y1: 490, y2: 590, room: 'arsiv' }
+      ];
+      for (let i = 0; i < count; i++) {
+        if (dustSpots.length >= 16) break;
+        const z = zones[Math.floor(Math.random() * zones.length)];
+        dustSpots.push({
+          x: z.x1 + Math.random() * (z.x2 - z.x1),
+          y: z.y1 + Math.random() * (z.y2 - z.y1),
+          r: 13 + Math.random() * 8,
+          hp: 3,
+          maxHp: 3,
+          room: z.room
+        });
+      }
+    }
+    spawnDirt(8);
+
+    function getCleanliness() {
+      const makamDirt = dustSpots.filter(d => d.room === 'makam').length;
+      const otherDirt = dustSpots.length - makamDirt;
+      return Math.max(0, Math.min(100, Math.round(100 - makamDirt * 14 - otherDirt * 4)));
+    }
+
+    let customFaceImg = null;
+    function loadFace(url) {
+      if (!url) return;
+      const im = new Image();
+      im.onload = () => { customFaceImg = im; };
+      im.src = url;
+    }
+    const savedFace = lsGet(FACE_KEY);
+    if (savedFace) loadFace(savedFace);
+
+    // ==================== DOM REFS ====================
+    const intro = document.getElementById('intro');
+    const introCanvas = document.getElementById('introCanvas');
+    const introCtx = introCanvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const pickerOverlay = document.getElementById('pickerOverlay');
+    const pickerTitle = document.getElementById('pickerTitle');
+    const pickerSub = document.getElementById('pickerSub');
+    const pickerGrid = document.getElementById('pickerGrid');
+    const pickerClose = document.getElementById('pickerClose');
+    const actionBtn = document.getElementById('actionBtn');
+    const actionIco = document.getElementById('actionIco');
+    const actionLbl = document.getElementById('actionLbl');
+    const toastEl = document.getElementById('toast');
+    const angerVignette = document.getElementById('angerVignette');
+    const faceInput = document.getElementById('faceInput');
+
+    let toastTimer = null;
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function updateHUD() {
+      document.getElementById('dayPill').textContent = `Gün ${day}`;
+      document.getElementById('scorePill').textContent = `${score} Puan`;
+      const c = getCleanliness();
+      document.getElementById('cleanTxt').textContent = `${c}%`;
+      const cb = document.getElementById('cleanBar');
+      cb.style.width = `${c}%`;
+      cb.style.background = c > 60 ? '#38bdf8' : c > 30 ? '#f59e0b' : '#ef4444';
+
+      document.getElementById('dishTxt').textContent = `${dirtyDishes}/5`;
+      const db = document.getElementById('dishBar');
+      db.style.width = `${(dirtyDishes / 5) * 100}%`;
+      db.style.background = dirtyDishes < 3 ? '#22c55e' : dirtyDishes < 5 ? '#f59e0b' : '#ef4444';
+
+      const ang = Math.max(0, Math.min(100, Math.round(commanderAnger)));
+      document.getElementById('angerTxt').textContent = `${ang}%`;
+      const ab = document.getElementById('angerBar');
+      ab.style.width = `${ang}%`;
+      ab.style.background = ang < 40 ? '#22c55e' : ang < 75 ? '#f59e0b' : '#ef4444';
+
+      document.querySelectorAll('.slot').forEach((el, i) => {
+        const k = inventory[i];
+        el.classList.toggle('active', i === activeSlot);
+        if (k && ITEMS[k]) {
+          el.classList.add('filled');
+          el.innerHTML = `${ITEMS[k].icon}<small>${ITEMS[k].short}</small>`;
+        } else {
+          el.classList.remove('filled');
+          el.innerHTML = '';
+        }
+      });
+
+      const banner = document.getElementById('orderBanner');
+      if (activeOrder) {
+        banner.classList.add('active');
+        banner.classList.toggle('ring', !activeOrder.accepted);
+        document.getElementById('orderTitle').textContent = activeOrder.accepted ? 'Aktif Emir' : 'Komutan Zili!';
+        if (!activeOrder.accepted) {
+          document.getElementById('orderDesc').textContent = 'Makam Odasına git ve emri al.';
+        } else if (activeOrder.type === 'DISH_CLEAR') {
+          document.getElementById('orderDesc').textContent = `Bulaşıkları yıka (${dirtyDishes}/5 kaldı)`;
+        } else {
+          document.getElementById('orderDesc').textContent = activeOrder.need.map(k => ITEMS[k].icon + ' ' + ITEMS[k].short).join(' · ');
+        }
+        const pct = Math.max(0, (activeOrder.timeLeft / activeOrder.maxTime) * 100);
+        document.getElementById('orderTime').textContent = `${Math.max(0, Math.ceil(activeOrder.timeLeft))}sn`;
+        const ob = document.getElementById('orderBar');
+        ob.style.width = `${pct}%`;
+        ob.style.background = pct > 45 ? '#22c55e' : pct > 20 ? '#f59e0b' : '#ef4444';
+      } else {
+        banner.classList.remove('active', 'ring');
+      }
+    }
+
+    function addItem(k) {
+      const idx = inventory.indexOf(null);
+      if (idx === -1) { toast('Ellerin dolu! Slota dokunup bırak.'); sfxFail(); return false; }
+      inventory[idx] = k;
+      activeSlot = idx;
+      toast(`${ITEMS[k].icon} ${ITEMS[k].name} alındı`);
+      sfxOk();
+      updateHUD();
+      return true;
+    }
+    function removeItem(k) {
+      const idx = inventory.indexOf(k);
+      if (idx === -1) return false;
+      inventory[idx] = null;
+      return true;
+    }
+
+    function openPicker(title, sub, options) {
+      pickerTitle.textContent = title;
+      pickerSub.textContent = sub;
+      pickerGrid.innerHTML = '';
+      options.forEach(o => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pickerOpt';
+        b.innerHTML = `<span class="e">${o.icon}</span><span>${o.label}</span>${o.sub ? `<small>${o.sub}</small>` : ''}`;
+        b.addEventListener('click', () => { o.fn(); pickerOverlay.classList.remove('open'); });
+        pickerGrid.appendChild(b);
+      });
+      pickerOverlay.classList.add('open');
+    }
+
+    function toggleDoor(d) {
+      d.open = !d.open;
+      d.target = d.open ? d.openDir * (Math.PI / 2) : 0;
+      sfxDoor();
+      toast(d.open ? `${d.name} açıldı` : `${d.name} kapatıldı`);
+    }
+
+    function pickNextOrder() {
+      const candidates = ORDER_POOL.filter(o => o.id !== lastOrderId && (o.type !== 'DISH_CLEAR' || dirtyDishes >= 2));
+      const pool = candidates.length > 0 ? candidates : ORDER_POOL;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      lastOrderId = pick.id;
+      const callLimit = 10; // Komutan zili çaldığında odaya gitmek için max 10 saniye
+      activeOrder = {
+        id: pick.id,
+        text: pick.text,
+        need: [...pick.need],
+        type: pick.type || 'DELIVER',
+        timeLeft: callLimit,
+        maxTime: callLimit,
+        prepTime: pick.time,
+        accepted: false
+      };
+      commanderSpeakTimer = 4.0;
+      commanderLine = 'Haberci! 10 sn içinde odaya gel!';
+      sfxBell();
+      toast('🔔 Zil çaldı! 10 sn içinde Makam Odasına git!');
+    }
+
+    function trySweepDirt() {
+      if (inventory[activeSlot] !== 'supurge') return false;
+      let hit = false;
+      for (let i = dustSpots.length - 1; i >= 0; i--) {
+        const ds = dustSpots[i];
+        if (Math.hypot(player.x - ds.x, player.y - ds.y) < 62) {
+          ds.hp -= 1;
+          player.sweepTimer = 0.3;
+          hit = true;
+          sfxSweep();
+          for (let k = 0; k < 5; k++) {
+            dustBurst.push({
+              x: ds.x, y: ds.y,
+              vx: (Math.random() - 0.5) * 65,
+              vy: (Math.random() - 0.5) * 65,
+              r: 3 + Math.random() * 3,
+              life: 0.7
+            });
+          }
+          if (ds.hp <= 0) {
+            dustSpots.splice(i, 1);
+            score += 20;
+            sfxOk();
+            toast('Kir temizlendi! (+20 Puan)');
+          } else {
+            toast(`Süpürülüyor... (${ds.hp} darbe kaldı)`);
+          }
+          break;
+        }
+      }
+      if (hit) updateHUD();
+      return hit;
+    }
+
+    function interact(target) {
+      unlockAudio();
+      if (trySweepDirt()) return;
+
+      if (!target) return;
+      if (target.kind === 'door') { toggleDoor(target.ref); return; }
+
+      const s = target.ref;
+      const holdingBroom = inventory.includes('supurge');
+
+      if (s.id === 'supurge') {
+        if (holdingBroom) {
+          removeItem('supurge');
+          toast('🧹 Süpürge standa geri bırakıldı.');
+          sfxOk();
+          updateHUD();
+        } else if (addItem('supurge')) {
+          toast('🧹 Süpürgeyi aldın! Kirleri temizle, sonra geri bırak.');
+        }
+        return;
+      }
+
+      // Elinde süpürge varken diğer istasyonları kullanamaz
+      if (holdingBroom) {
+        toast('Önce süpürgeyi standa geri bırak!');
+        sfxFail();
+        return;
+      }
+
+      if (s.id === 'buzdolabi') {
+        openPicker('🧊 Buzdolabı', 'Malzeme al', [
+          { icon: '🥚', label: 'Yumurta', sub: 'Menemen/Omlet', fn: () => addItem('yumurta') },
+          { icon: '🍅', label: 'Domates', sub: 'Menemen', fn: () => addItem('domates') },
+          { icon: '🥛', label: 'Süt', sub: 'Sahlep/Çik.', fn: () => addItem('sut') },
+          { icon: '📦', label: 'Kuru Makarna', sub: 'Makarna', fn: () => addItem('makarna_ham') }
+        ]);
+      } else if (s.id === 'cekmece') {
+        openPicker('🗄️ Çekmeceler', 'Nargile & ikram', [
+          { icon: '🍒', label: 'Love 66', sub: 'Tütün', fn: () => addItem('love66') },
+          { icon: '🍓', label: 'Lady Killer', sub: 'Tütün', fn: () => addItem('ladykiller') },
+          { icon: '🪨', label: 'Kömür', sub: 'Nargile', fn: () => addItem('komur') },
+          { icon: '🧁', label: 'Olala', sub: 'Islak kek', fn: () => addItem('olala') },
+          { icon: '🍪', label: 'Bisküvi', sub: 'İkram', fn: () => addItem('biskuvi') },
+          { icon: '🌿', label: 'Bitki Çayı', sub: 'Hazır', fn: () => addItem('bitkicayi') }
+        ]);
+      } else if (s.id === 'arsiv') {
+        addItem('evrak');
+      } else if (s.id === 'kantin') {
+        openPicker('🍪 Kantin Rafı', 'Hızlı ikram al', [
+          { icon: '🍪', label: 'Bisküvi', sub: 'Kantin', fn: () => addItem('biskuvi') },
+          { icon: '🧁', label: 'Olala Kek', sub: 'Kantin', fn: () => addItem('olala') },
+          { icon: '🌿', label: 'Bitki Çayı', sub: 'Kantin', fn: () => addItem('bitkicayi') }
+        ]);
+      } else if (s.id === 'tup') {
+        openPicker('🔥 Küçük Tüp', 'Pişir / Hazırla', [
+          { icon: '🥘', label: 'Menemen', sub: 'Yum+Dom', fn: () => {
+            if (inventory.includes('yumurta') && inventory.includes('domates')) {
+              removeItem('yumurta'); removeItem('domates'); addItem('menemen');
+              dirtyDishes = Math.min(5, dirtyDishes + 1); stoveTimer = 3.0;
+            } else { toast('Yumurta ve Domates lazım!'); sfxFail(); }
+          }},
+          { icon: '🍳', label: 'Omlet', sub: 'Yumurta', fn: () => {
+            if (removeItem('yumurta')) { addItem('omlet'); dirtyDishes = Math.min(5, dirtyDishes + 1); stoveTimer = 2.4; }
+            else { toast('Yumurta lazım!'); sfxFail(); }
+          }},
+          { icon: '🍝', label: 'Makarna', sub: 'Kuru Makarna', fn: () => {
+            if (removeItem('makarna_ham')) { addItem('makarna'); dirtyDishes = Math.min(5, dirtyDishes + 1); stoveTimer = 2.6; }
+            else { toast('Kuru makarna lazım!'); sfxFail(); }
+          }},
+          { icon: '🍫', label: 'Sıcak Çikolata', sub: 'Süt', fn: () => {
+            if (removeItem('sut')) { addItem('sicakcikolata'); dirtyDishes = Math.min(5, dirtyDishes + 1); stoveTimer = 2.2; }
+            else { toast('Süt lazım!'); sfxFail(); }
+          }},
+          { icon: '🥤', label: 'Sahlep', sub: 'Süt', fn: () => {
+            if (removeItem('sut')) { addItem('sahlep'); dirtyDishes = Math.min(5, dirtyDishes + 1); stoveTimer = 2.2; }
+            else { toast('Süt lazım!'); sfxFail(); }
+          }}
+        ]);
+      } else if (s.id === 'kahve') {
+        openPicker('☕ Kahve & Nargile', 'Demle / Hazırla', [
+          { icon: '☕', label: 'Filtre Kahve', sub: 'Hazır', fn: () => {
+            if (dirtyDishes >= 5) { toast('Lavabo dolu! Önce bulaşık yıka.'); sfxFail(); return; }
+            if (addItem('filtrekahve')) { dirtyDishes = Math.min(5, dirtyDishes + 1); coffeeTimer = 2.8; }
+          }},
+          { icon: '💨', label: 'Love 66 Nargile', sub: 'L66+Kömür', fn: () => {
+            if (inventory.includes('love66') && inventory.includes('komur')) {
+              removeItem('love66'); removeItem('komur'); addItem('nargile_love');
+            } else { toast('Love 66 + Kömür lazım!'); sfxFail(); }
+          }},
+          { icon: '🌫️', label: 'Lady K. Nargile', sub: 'Lady+Kömür', fn: () => {
+            if (inventory.includes('ladykiller') && inventory.includes('komur')) {
+              removeItem('ladykiller'); removeItem('komur'); addItem('nargile_lady');
+            } else { toast('Lady Killer + Kömür lazım!'); sfxFail(); }
+          }}
+        ]);
+      } else if (s.id === 'gazino') {
+        openPicker('🍵 Gazino Semaveri', 'İçecek al', [
+          { icon: '🍵', label: 'Çay', sub: 'Sıcak demli', fn: () => addItem('cay') },
+          { icon: '🥛', label: 'Ayran', sub: 'Soğuk', fn: () => addItem('ayran') }
+        ]);
+      } else if (s.id === 'lavabo') {
+        if (dirtyDishes <= 0) { toast('Lavabo tertemiz!'); return; }
+        washProgress += 50;
+        sfxBubble();
+        for (let i = 0; i < 6; i++) {
+          bubbleParticles.push({ x: s.x + 24 + Math.random() * 26, y: s.y + 32 + Math.random() * 26, vy: -24 - Math.random() * 20, r: 3 + Math.random() * 4, life: 1 });
+        }
+        if (washProgress >= 100) {
+          washProgress = 0; dirtyDishes--; score += 10; sfxOk(); toast('Bulaşık yıkandı! (+10)');
+          if (activeOrder && activeOrder.accepted && activeOrder.type === 'DISH_CLEAR' && dirtyDishes <= 0) {
+            const pts = 70 + Math.ceil(activeOrder.timeLeft);
+            score += pts; activeOrder = null; bellTimer = 8;
+            commanderSpeakTimer = 3.2; commanderLine = 'Aferin, tertemiz oldu!';
+            toast(`Bulaşık emri tamam! (+${pts} Puan)`);
+          }
+        } else {
+          toast('Yıkanıyor... Bir kez daha dokun!');
+        }
+        updateHUD();
+      } else if (s.id === 'makam') {
+        commanderSpeakTimer = 3.8;
+        if (!activeOrder) {
+          commanderLine = 'Nargile iyi gidiyor haberci.';
+          toast('Yarbay nargilesini keyifle tüttürüyor.');
+          return;
+        }
+        if (!activeOrder.accepted) {
+          activeOrder.accepted = true;
+          activeOrder.timeLeft = activeOrder.prepTime;
+          activeOrder.maxTime = activeOrder.prepTime;
+          commanderLine = activeOrder.text;
+          sfxOk();
+          toast(`Emir: ${activeOrder.text}`);
+          updateHUD();
+          return;
+        }
+        if (activeOrder.type === 'DISH_CLEAR') {
+          commanderLine = `Hâlâ ${dirtyDishes} bulaşık var!`;
+          toast('Önce lavabodaki bulaşıkları bitir!');
+          return;
+        }
+        let given = 0;
+        for (let i = activeOrder.need.length - 1; i >= 0; i--) {
+          if (removeItem(activeOrder.need[i])) { activeOrder.need.splice(i, 1); given++; }
+        }
+        if (given > 0) {
+          sfxOk();
+          if (activeOrder.need.length === 0) {
+            const cleanBonus = getCleanliness() >= 75 ? 25 : 0;
+            const pts = 65 + Math.ceil(activeOrder.timeLeft) + cleanBonus;
+            score += pts; activeOrder = null; bellTimer = 9 + Math.random() * 6;
+            commanderLine = cleanBonus > 0 ? 'Harika iş, oda da pırıl pırıl!' : 'Eyvallah haberci, sağ ol!';
+            if (score >= day * 320) { day++; toast(`Gün ${day} başladı! +${pts} Puan`); }
+            else toast(`Emir tamam! +${pts} Puan`);
+          } else {
+            commanderLine = 'Eksikler var, getir bakalım.';
+            toast(`${given} parça teslim edildi.`);
+          }
+          updateHUD();
+        } else {
+          commanderLine = 'İstediğim şey nerede?';
+          toast('İstenen ürün elinde yok!');
+          sfxFail();
+        }
+      }
+    }
+
+    // ==================== KONTROLLER ====================
+    const joy = document.getElementById('joy');
+    const joyZone = document.getElementById('joyZone');
+    const knob = document.getElementById('knob');
+    let joyActive = false, joyId = null, jx = 0, jy = 0, ox = 0, oy = 0;
+
+    function moveKnob(cx, cy) {
+      const r = joy.getBoundingClientRect();
+      const maxR = r.width * 0.34;
+      let dx = cx - ox; let dy = cy - oy;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+      knob.style.left = (r.width / 2 - knob.offsetWidth / 2 + dx) + 'px';
+      knob.style.top = (r.height / 2 - knob.offsetHeight / 2 + dy) + 'px';
+      jx = dx / maxR; jy = dy / maxR;
+    }
+    function resetKnob() {
+      joyActive = false; joyId = null; jx = 0; jy = 0;
+      const r = joy.getBoundingClientRect();
+      knob.style.left = (r.width / 2 - knob.offsetWidth / 2) + 'px';
+      knob.style.top = (r.height / 2 - knob.offsetHeight / 2) + 'px';
+    }
+    function beginJoy(cx, cy, id, useCenter) {
+      const r = joy.getBoundingClientRect();
+      ox = useCenter ? (r.left + r.width / 2) : cx;
+      oy = useCenter ? (r.top + r.height / 2) : cy;
+      joyActive = true; joyId = id;
+      moveKnob(cx, cy);
+    }
+
+    joy.addEventListener('touchstart', e => {
+      e.preventDefault(); unlockAudio();
+      const t = e.changedTouches[0];
+      beginJoy(t.clientX, t.clientY, t.identifier, true);
+    }, { passive: false });
+    joyZone.addEventListener('touchstart', e => {
+      if (!running) return;
+      e.preventDefault(); unlockAudio();
+      const t = e.changedTouches[0];
+      beginJoy(t.clientX, t.clientY, t.identifier, false);
+    }, { passive: false });
+    window.addEventListener('touchmove', e => {
+      if (!joyActive) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joyId) { e.preventDefault(); moveKnob(t.clientX, t.clientY); }
+      }
+    }, { passive: false });
+    window.addEventListener('touchend', e => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joyId) resetKnob();
+      }
+    });
+
+    joy.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') beginJoy(e.clientX, e.clientY, e.pointerId, true); });
+    joyZone.addEventListener('pointerdown', e => { if (running && e.pointerType === 'mouse') beginJoy(e.clientX, e.clientY, e.pointerId, false); });
+    window.addEventListener('pointermove', e => { if (joyActive && e.pointerType === 'mouse' && e.pointerId === joyId) moveKnob(e.clientX, e.clientY); });
+    window.addEventListener('pointerup', e => { if (joyActive && e.pointerType === 'mouse' && e.pointerId === joyId) resetKnob(); });
+
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.key === 'e' || e.key === ' ') triggerAction();
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+    function triggerAction() {
+      if (!running) return;
+      unlockAudio();
+      if (trySweepDirt()) return;
+      if (nearest) interact(nearest);
+      else toast('Bir kapı, istasyon veya kire yaklaş.');
+    }
+    actionBtn.addEventListener('click', triggerAction);
+    actionBtn.addEventListener('touchend', e => { e.preventDefault(); triggerAction(); }, { passive: false });
+
+    document.getElementById('doorBtn').addEventListener('click', () => {
+      if (!running) return;
+      const d = DOORS.reduce((best, cur) => {
+        const bx = best.block.x + best.block.w / 2, by = best.block.y + best.block.h / 2;
+        const cx = cur.block.x + cur.block.w / 2, cy = cur.block.y + cur.block.h / 2;
+        return Math.hypot(player.x - cx, player.y - cy) < Math.hypot(player.x - bx, player.y - by) ? cur : best;
+      }, DOORS[0]);
+      if (Math.hypot(player.x - (d.block.x + d.block.w / 2), player.y - (d.block.y + d.block.h / 2)) < 130) toggleDoor(d);
+      else toast('Kapıya biraz daha yaklaş.');
+    });
+
+    document.getElementById('faceBtn').addEventListener('click', () => faceInput.click());
+    faceInput.addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const url = String(reader.result || '');
+        lsSet(FACE_KEY, url);
+        loadFace(url);
+        toast('Suratın karaktere eklendi!');
+      };
+      reader.readAsDataURL(f);
+    });
+
+    document.getElementById('muteBtn').addEventListener('click', e => {
+      muted = !muted;
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+    });
+
+    // Envanter slot seçimi (çift dokunuş ile bırakma - süpürge hariç)
+    let lastSlotTap = { i: -1, t: 0 };
+    document.querySelectorAll('.slot').forEach(el => {
+      el.addEventListener('click', () => {
+        const i = parseInt(el.dataset.i, 10);
+        const now = performance.now();
+        if (i === activeSlot && inventory[i] && now - lastSlotTap.t < 420 && lastSlotTap.i === i) {
+          if (inventory[i] === 'supurge') {
+            toast('Önce süpürgeyi standa geri bırak!');
+            sfxFail();
+          } else {
+            const n = ITEMS[inventory[i]].name;
+            inventory[i] = null;
+            toast(`${n} bırakıldı`);
+          }
+        } else {
+          activeSlot = i;
+        }
+        lastSlotTap = { i, t: now };
+        updateHUD();
+      });
+    });
+
+    pickerClose.addEventListener('click', () => pickerOverlay.classList.remove('open'));
+
+    // ==================== GİRİŞ EKRANI PARTİKÜLLERİ ====================
+    let vw = window.innerWidth, vh = window.innerHeight;
+    const embers = [];
+    for (let i = 0; i < 40; i++) {
+      embers.push({
+        x: Math.random() * vw,
+        y: Math.random() * vh,
+        vy: -18 - Math.random() * 34,
+        r: 1.5 + Math.random() * 2.5,
+        a: 0.25 + Math.random() * 0.65,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(vw * dpr));
+      canvas.height = Math.max(1, Math.floor(vh * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      introCanvas.width = Math.max(1, Math.floor(vw * dpr));
+      introCanvas.height = Math.max(1, Math.floor(vh * dpr));
+      introCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+
+    let startedGuard = false;
+    window.startGame = function startGame(e) {
+      if (e && e.cancelable && e.type === 'touchend') e.preventDefault();
+      if (startedGuard) return;
+      startedGuard = true;
+      try { unlockAudio(); } catch (_) {}
+      intro.classList.add('hide');
+      intro.style.display = 'none';
+      intro.style.visibility = 'hidden';
+      intro.style.pointerEvents = 'none';
+      running = true;
+      resize();
+      resetKnob();
+      updateHUD();
+      toast('Görev başladı! Komutan zili birazdan çalacak.');
+    };
+    startBtn.addEventListener('click', window.startGame);
+    startBtn.addEventListener('touchend', window.startGame, { passive: false });
+    startBtn.addEventListener('pointerdown', window.startGame);
+    intro.addEventListener('touchend', window.startGame, { passive: false });
+    intro.addEventListener('pointerdown', window.startGame);
+
+    // ==================== ÇİZİM YARDIMCILARI ====================
+    function roundRect(x, y, w, h, r, fill, stroke, lw = 1) {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+      else {
+        ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+      }
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+
+    function drawBox(x, y, w, h, depth, topCol, sideCol, r = 8) {
+      roundRect(x + 4, y + depth + 4, w, h, r, 'rgba(0,0,0,0.34)');
+      roundRect(x, y + depth, w, h, r, sideCol, 'rgba(0,0,0,0.28)', 1.5);
+      roundRect(x, y, w, h, r, topCol, 'rgba(255,255,255,0.14)', 1.5);
+    }
+
+    function drawRoom(rm, pat, wallCol, accentCol) {
+      roundRect(rm.x - 10, rm.y - 14, rm.w + 20, rm.h + 24, 14, 'rgba(0,0,0,0.45)');
+      roundRect(rm.x - 8, rm.y - 10, rm.w + 16, rm.h + 18, 12, wallCol, accentCol, 2.5);
+      ctx.save();
+      roundRect(rm.x, rm.y, rm.w, rm.h, 8);
+      ctx.clip();
+      ctx.fillStyle = pat;
+      ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
+      const gr = ctx.createRadialGradient(rm.x + rm.w / 2, rm.y + rm.h / 2, 10, rm.x + rm.w / 2, rm.y + rm.h / 2, Math.max(rm.w, rm.h) * 0.6);
+      gr.addColorStop(0, 'rgba(255, 244, 204, 0.12)');
+      gr.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
+      ctx.restore();
+
+      ctx.font = '800 11px -apple-system, sans-serif';
+      ctx.fillStyle = rm.labelCol;
+      ctx.textAlign = 'center';
+      const labelY = rm === ROOMS.haberci ? rm.y + 112
+        : rm === ROOMS.gazino ? rm.y + rm.h - 24
+        : rm === ROOMS.arsiv ? rm.y + 102
+        : rm.y + 20;
+      ctx.fillText(rm.label, rm.x + rm.w / 2, labelY);
+    }
+
+    function drawWorld(t) {
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, vw, vh);
+
+      const scale = Math.min(1.06, Math.max(0.75, Math.min(vw / 560, vh / 480)));
+      ctx.save();
+      ctx.translate(vw / 2, vh / 2);
+      ctx.scale(scale, scale);
+      ctx.translate(-cam.x, -cam.y);
+
+      drawRoom(ROOMS.gazino,   patGazino,   '#14332d', '#d4af37');
+      drawRoom(ROOMS.corridor, patCorridor, '#273549', '#475569');
+      drawRoom(ROOMS.haberci,  patKitchen,  '#2b394e', '#64748b');
+      drawRoom(ROOMS.arsiv,    patArsiv,    '#1e2d40', '#38bdf8');
+      drawRoom(ROOMS.makam,    patParquet,  '#452818', '#d4af37');
+
+      DOORWAYS.forEach(d => {
+        ctx.fillStyle = '#2b394e';
+        ctx.fillRect(d.x, d.y, d.w, d.h);
+      });
+
+      // Makam halısı
+      roundRect(816, 224, 290, 232, 10, '#6f1d1d', '#d4af37', 3);
+      roundRect(830, 238, 262, 204, 6, '#7f1d1d', 'rgba(253,230,138,0.45)', 1.5);
+
+      // Arşiv & Kantin ile Makam Odası arasındaki katı dikey duvarı çiz
+      SOLID_WALLS.forEach(w => {
+        roundRect(w.x, w.y, w.w, w.h, 4, '#334155', '#d4af37', 2);
+      });
+
+      // Gerçek kir/toz lekeleri
+      dustSpots.forEach(ds => {
+        const alpha = 0.35 + (ds.hp / ds.maxHp) * 0.45;
+        ctx.fillStyle = `rgba(148, 114, 72, ${alpha})`;
+        ctx.beginPath(); ctx.ellipse(ds.x, ds.y, ds.r, ds.r * 0.72, 0.25, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(92, 68, 42, ${alpha})`;
+        ctx.beginPath(); ctx.arc(ds.x - 4, ds.y - 2, ds.r * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('●'.repeat(ds.hp), ds.x, ds.y + ds.r + 6);
+      });
+
+      // Saksı bitkileri
+      PLANTS.forEach(p => {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 8, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath(); ctx.arc(p.x, p.y + 4, 12, 0, Math.PI * 2); ctx.fill();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + Math.sin(t + p.x) * 0.05;
+          ctx.fillStyle = i % 2 === 0 ? '#16a34a' : '#22c55e';
+          ctx.beginPath(); ctx.ellipse(p.x + Math.cos(a) * 9, p.y - 2 + Math.sin(a) * 7, 8, 5, a, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+
+      // Gazino Semaver
+      drawBox(120, 74, 240, 64, 12, '#166534', '#0f4424', 10);
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(182, 98, 18, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(178, 93, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(248, 102, 7, 0, Math.PI * 2); ctx.arc(272, 102, 7, 0, Math.PI * 2); ctx.fill();
+
+      // Küçük Tüp
+      drawBox(72, 472, 96, 64, 12, '#475569', '#2b3648', 8);
+      ctx.fillStyle = '#0284c7'; ctx.beginPath(); ctx.arc(120, 502, 18, 0, Math.PI * 2); ctx.fill();
+      const flameR = 8 + (stoveTimer > 0 ? 5 : 0) + Math.sin(t * 18) * 2;
+      ctx.fillStyle = stoveTimer > 0 ? '#f97316' : '#38bdf8';
+      ctx.beginPath(); ctx.arc(120, 502, flameR, 0, Math.PI * 2); ctx.fill();
+
+      // Filtre Kahve & Nargile
+      drawBox(344, 472, 104, 64, 12, '#475569', '#2b3648', 8);
+      roundRect(358, 480, 32, 34, 6, '#1e293b', '#94a3b8', 1.5);
+      ctx.fillStyle = coffeeTimer > 0 ? '#f97316' : '#22c55e';
+      ctx.beginPath(); ctx.arc(380, 492, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(420, 498, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ec4899'; ctx.beginPath(); ctx.arc(420, 498, 6, 0, Math.PI * 2); ctx.fill();
+
+      // Lavabo
+      drawBox(66, 576, 72, 98, 12, '#64748b', '#475569', 8);
+      roundRect(78, 594, 48, 62, 10, '#0ea5e9', '#bae6fd', 2);
+      if (dirtyDishes > 0) {
+        ctx.fillStyle = '#f8fafc';
+        for (let i = 0; i < dirtyDishes; i++) {
+          ctx.beginPath(); ctx.arc(92 + (i % 2) * 18, 608 + Math.floor(i / 2) * 16, 7, 0, Math.PI * 2); ctx.fill();
+        }
+        roundRect(114, 568, 22, 20, 7, '#ef4444', '#fff', 1.5);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(String(dirtyDishes), 125, 582);
+      }
+
+      // Buzdolabı
+      drawBox(382, 574, 72, 98, 16, '#e2e8f0', '#94a3b8', 10);
+      roundRect(390, 596, 6, 28, 3, '#475569');
+      roundRect(390, 636, 6, 24, 3, '#475569');
+
+      // Çekmeceler
+      drawBox(174, 636, 172, 56, 12, '#9a5b25', '#6b3e18', 8);
+      [206, 260, 314].forEach(hx => roundRect(hx - 14, 678, 28, 5, 2, '#d4af37'));
+
+      // Arşiv & Kantin
+      drawBox(506, 626, 90, 62, 12, '#334155', '#1e293b', 8);
+      ctx.font = '22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('📁', 551, 657);
+      drawBox(608, 626, 86, 62, 12, '#78350f', '#451a03', 8);
+      ctx.fillText('🍪', 651, 657);
+
+      // Süpürge Standı
+      drawBox(760, 514, 68, 68, 10, '#0284c7', '#0369a1', 10);
+      ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🧹', 794, 548);
+
+      // Türk Bayrağı
+      ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.arc(1110, 168, 10, 0, Math.PI * 2); ctx.fill();
+      const wave = Math.sin(t * 3.2) * 5;
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(1110, 166);
+      ctx.quadraticCurveTo(1072, 158 + wave, 1036, 168 - wave * 0.6);
+      ctx.lineTo(1036, 218 - wave * 0.6);
+      ctx.quadraticCurveTo(1072, 208 + wave, 1110, 216);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(1068, 191, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(1071, 191, 7, 0, Math.PI * 2); ctx.fill();
+
+      // Komutan Masası & Oturan Yarbay
+      drawBox(924, 176, 60, 60, 10, '#1e293b', '#0f172a', 14);
+      const isTalking = commanderSpeakTimer > 0;
+      const isAngry = commanderAnger >= 35;
+      const bob = Math.sin(t * (isAngry ? 28 : isTalking ? 16 : 2.2)) * (isAngry ? 4.2 : isTalking ? 3.2 : 1.4);
+      const shakeX = isAngry ? Math.sin(t * 42) * 3.5 : 0;
+      const headTurn = isTalking ? Math.sin(t * 10) * 2.5 : 0;
+      if (isAngry) {
+        const ag = ctx.createRadialGradient(954, 200, 10, 954, 200, 68);
+        ag.addColorStop(0, `rgba(239, 68, 68, ${Math.min(0.6, commanderAnger / 140)})`);
+        ag.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath(); ctx.arc(954, 200, 68, 0, Math.PI * 2); ctx.fill();
+      }
+      roundRect(930 + shakeX, 198 + bob, 48, 36, 12, '#294630', '#1e3524', 2);
+      ctx.fillStyle = '#d4af37';
+      ctx.fillRect(930 + shakeX, 204 + bob, 10, 6);
+      ctx.fillRect(968 + shakeX, 204 + bob, 10, 6);
+      ctx.fillStyle = isAngry && commanderAnger > 65 ? '#f87171' : '#eab892';
+      ctx.beginPath(); ctx.arc(954 + shakeX + headTurn, 196 + bob, 17, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3b281c'; ctx.beginPath(); ctx.arc(954 + shakeX + headTurn, 191 + bob, 17, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillRect(947 + shakeX + headTurn, 201 + bob, 14, 3.5);
+      if ((isTalking && commanderLine) || (isAngry && commanderAnger > 20)) {
+        const bubbleText = isAngry && commanderAnger > 25 ? 'KAPAT ŞU KAPIYI!' : commanderLine.slice(0, 34);
+        roundRect(844, 134 + bob * 0.4, 224, 28, 10, 'rgba(15, 23, 42, 0.94)', isAngry ? '#ef4444' : '#fde047', 1.8);
+        ctx.fillStyle = isAngry ? '#fca5a5' : '#fef08a';
+        ctx.font = 'bold 10.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(bubbleText, 956, 152 + bob * 0.4);
+      }
+
+      drawBox(856, 248, 196, 82, 16, '#7c3f1d', '#4a2511', 10);
+      ctx.fillStyle = activeOrder && !activeOrder.accepted ? '#fde047' : '#d4af37';
+      ctx.beginPath(); ctx.arc(896, 286, 11, 0, Math.PI * 2); ctx.fill();
+      if (activeOrder && !activeOrder.accepted) {
+        ctx.font = '20px sans-serif'; ctx.fillText('🔔', 896, 260 + Math.sin(t * 14) * 4);
+      }
+
+      // Parlayan Cam Nargile
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(1082, 282, 18, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(1082, 272, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(1082, 272, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.arc(1082, 272, 3.5 + Math.sin(t * 8), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(1076, 270); ctx.quadraticCurveTo(1022, 224, 966, 206 + bob); ctx.stroke();
+
+      if (nearest && nearest.kind === 'prop') {
+        const s = nearest.ref;
+        roundRect(s.x - 5, s.y - 5, s.w + 10, s.h + 10, 12, null, '#fde047', 3);
+      }
+
+      // Menteşeli Kapılar
+      DOORS.forEach(d => {
+        ctx.save();
+        ctx.translate(d.hx, d.hy);
+        ctx.rotate(d.angle);
+        if (d.axis === 'x') {
+          roundRect(0, -6, d.len, 12, 4, '#92400e', '#fde68a', 1.6);
+          ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(d.len - 12, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+        } else {
+          roundRect(-6, 0, 12, d.len, 4, '#92400e', '#fde68a', 1.6);
+          ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, d.len - 12, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Oyuncu Karakteri
+      ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(player.x, player.y + 12, 18, 11, 0, 0, Math.PI * 2); ctx.fill();
+      const step = Math.sin(player.phase) * 5;
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(player.x - 7, player.y + 8 + step, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(player.x + 7, player.y + 8 - step, 6, 0, Math.PI * 2); ctx.fill();
+      roundRect(player.x - 16, player.y - 10, 32, 24, 10, '#3f6212', '#1a2e05', 2);
+
+      // Elde Süpürge
+      if (inventory[activeSlot] === 'supurge') {
+        const swing = player.sweepTimer > 0 ? Math.sin(t * 42) * 0.85 : 0.25;
+        ctx.save();
+        ctx.translate(player.x + 14, player.y);
+        ctx.rotate(swing);
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(24, 16); ctx.stroke();
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(18, 12, 14, 7);
+        ctx.restore();
+      }
+
+      // Oyuncu Yüzü
+      ctx.save();
+      ctx.beginPath(); ctx.arc(player.x, player.y - 18, 17, 0, Math.PI * 2); ctx.clip();
+      if (customFaceImg) {
+        ctx.drawImage(customFaceImg, player.x - 17, player.y - 35, 34, 34);
+      } else {
+        ctx.fillStyle = '#f1c29b'; ctx.fillRect(player.x - 17, player.y - 35, 34, 34);
+        ctx.fillStyle = '#3b281c'; ctx.fillRect(player.x - 17, player.y - 35, 34, 11);
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.arc(player.x - 5.5, player.y - 18, 2.2, 0, Math.PI * 2);
+        ctx.arc(player.x + 5.5, player.y - 18, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(player.x, player.y - 18, 17, 0, Math.PI * 2); ctx.stroke();
+
+      const carried = inventory.filter(Boolean);
+      if (carried.length > 0) {
+        ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(carried.map(k => ITEMS[k].icon).join(' '), player.x, player.y - 46);
+      }
+
+      // Partiküller
+      smokeParticles.forEach(p => {
+        ctx.fillStyle = `rgba(241, 245, 249, ${Math.max(0, p.life * 0.65)})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+      steamParticles.forEach(p => {
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, p.life * 0.55)})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+      bubbleParticles.forEach(p => {
+        ctx.strokeStyle = `rgba(186, 230, 253, ${Math.max(0, p.life)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
+      });
+      dustBurst.forEach(p => {
+        ctx.fillStyle = `rgba(214, 195, 165, ${Math.max(0, p.life)})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    // ==================== ANA DÖNGÜ ====================
+    let last = performance.now();
+    let t = 0;
+    let smokeAcc = 0;
+    let dirtAcc = 0;
+
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      t += dt;
+
+      if (!running) {
+        introCtx.clearRect(0, 0, vw, vh);
+        for (let i = 0; i < embers.length; i++) {
+          const e = embers[i];
+          e.phase += dt * 1.6;
+          e.y += e.vy * dt;
+          e.x += Math.sin(e.phase) * 10 * dt;
+          if (e.y < -10) { e.y = vh + 10; e.x = Math.random() * vw; }
+          introCtx.fillStyle = `rgba(253, 230, 138, ${e.a})`;
+          introCtx.beginPath(); introCtx.arc(e.x, e.y, e.r, 0, Math.PI * 2); introCtx.fill();
+        }
+      } else {
+        let mx = jx, my = jy;
+        if (keys['w'] || keys['arrowup']) my -= 1;
+        if (keys['s'] || keys['arrowdown']) my += 1;
+        if (keys['a'] || keys['arrowleft']) mx -= 1;
+        if (keys['d'] || keys['arrowright']) mx += 1;
+        const mag = Math.hypot(mx, my);
+        if (mag > 0.08) {
+          mx /= mag; my /= mag;
+          const nx = player.x + mx * player.speed * dt;
+          const ny = player.y + my * player.speed * dt;
+          if (canWalkTo(nx, player.y, player.r)) player.x = nx;
+          if (canWalkTo(player.x, ny, player.r)) player.y = ny;
+          player.phase += dt * 11;
+        }
+        player.sweepTimer = Math.max(0, player.sweepTimer - dt);
+
+        DOORS.forEach(d => { d.angle += (d.target - d.angle) * Math.min(1, dt * 10); });
+
+        cam.x += (player.x - cam.x) * Math.min(1, dt * 7);
+        cam.y += (player.y - cam.y) * Math.min(1, dt * 7);
+
+        nearest = null;
+        let best = 100;
+        DOORS.forEach(d => {
+          const cx = d.block.x + d.block.w / 2, cy = d.block.y + d.block.h / 2;
+          const dist = Math.hypot(player.x - cx, player.y - cy);
+          if (dist < 84 && dist < best) { best = dist; nearest = { kind: 'door', ref: d }; }
+        });
+        STATIONS.forEach(s => {
+          const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+          const dist = Math.hypot(player.x - cx, player.y - cy);
+          if (dist < s.range && dist < best) { best = dist; nearest = { kind: 'prop', ref: s }; }
+        });
+
+        const nearDirt = inventory[activeSlot] === 'supurge' && dustSpots.some(ds => Math.hypot(player.x - ds.x, player.y - ds.y) < 62);
+        if (nearDirt) {
+          actionBtn.classList.add('hot');
+          actionIco.textContent = '🧹';
+          actionLbl.textContent = 'Süpür';
+        } else if (nearest) {
+          actionBtn.classList.add('hot');
+          if (nearest.kind === 'door') {
+            actionIco.textContent = '🚪';
+            actionLbl.textContent = nearest.ref.open ? 'Kapat' : 'Kapı Aç';
+          } else {
+            const s = nearest.ref;
+            actionIco.textContent = s.icon;
+            actionLbl.textContent = s.id === 'lavabo' ? 'Yıka'
+              : s.id === 'supurge' ? (inventory.includes('supurge') ? 'Geri Bırak' : 'Süpürge Al')
+              : s.id === 'tup' ? 'Pişir'
+              : s.id === 'makam' ? (activeOrder && !activeOrder.accepted ? 'Emir Al' : 'Teslim')
+              : 'Aç';
+          }
+        } else {
+          actionBtn.classList.remove('hot');
+          actionIco.textContent = '✋';
+          actionLbl.textContent = 'Etkileşim';
+        }
+
+        stoveTimer = Math.max(0, stoveTimer - dt);
+        coffeeTimer = Math.max(0, coffeeTimer - dt);
+        commanderSpeakTimer = Math.max(0, commanderSpeakTimer - dt);
+        angerFlashTimer = Math.max(0, angerFlashTimer - dt);
+        angerVignette.classList.toggle('flash', angerFlashTimer > 0);
+
+        // Açık Makam Kapısı Sinir Mekaniği
+        const makamDoor = DOORS.find(d => d.name === 'Makam Kapısı');
+        const mk = ROOMS.makam;
+        const playerInMakam = player.x >= mk.x && player.x <= mk.x + mk.w && player.y >= mk.y && player.y <= mk.y + mk.h;
+        if (makamDoor && makamDoor.open && !playerInMakam) {
+          commanderAnger = Math.min(100, commanderAnger + 14 * dt);
+          angerWarnTimer -= dt;
+          if (angerWarnTimer <= 0 && commanderAnger > 22) {
+            angerWarnTimer = 2.6;
+            commanderSpeakTimer = 2.4;
+            commanderLine = 'KAPAT ŞU KAPIYI!';
+            toast('😡 KAPAT ŞU KAPIYI!');
+            sfxFail();
+          }
+          if (commanderAnger >= 100) {
+            score = Math.max(0, score - 30);
+            commanderAnger = 40;
+            angerFlashTimer = 0.65;
+            commanderSpeakTimer = 2.6;
+            commanderLine = 'KAPAT ŞU KAPIYI! (-30)';
+            toast('😡 Komutan çıldırdı! -30 Puan');
+            sfxFail();
+          }
+        } else {
+          commanderAnger = Math.max(0, commanderAnger - 10 * dt);
+        }
+
+        dirtAcc += dt;
+        if (dirtAcc >= 14) { dirtAcc = 0; spawnDirt(1); }
+
+        if (activeOrder) {
+          activeOrder.timeLeft -= dt;
+          if (activeOrder.timeLeft <= 0) {
+            const wasCall = !activeOrder.accepted;
+            score = Math.max(0, score - 25);
+            if (wasCall) {
+              commanderAnger = Math.min(100, commanderAnger + 25);
+              angerFlashTimer = 0.55;
+            }
+            activeOrder = null;
+            bellTimer = 8;
+            commanderSpeakTimer = 3;
+            commanderLine = wasCall ? '10 saniyede gelemedin!' : 'Geç kaldın haberci!';
+            sfxFail();
+            toast(wasCall ? 'Zile 10 sn içinde yetişemedin! (-25 Puan, +Sinir)' : 'Komutan kızdı! Süre doldu (-25 Puan)');
+          }
+        } else {
+          bellTimer -= dt;
+          if (bellTimer <= 0) pickNextOrder();
+        }
+        updateHUD();
+      }
+
+      smokeAcc += dt * (commanderSpeakTimer > 0 ? 5.8 : 2.3);
+      while (smokeAcc >= 1) {
+        smokeAcc -= 1;
+        smokeParticles.push({ x: 954 + (Math.random() - 0.5) * 14, y: 196, vx: (Math.random() - 0.5) * 18, vy: -26 - Math.random() * 20, r: 5 + Math.random() * 5, life: 1 });
+      }
+      if (stoveTimer > 0 && Math.random() < dt * 7) steamParticles.push({ x: 112 + Math.random() * 16, y: 492, vx: (Math.random() - 0.5) * 10, vy: -28, r: 5 + Math.random() * 4, life: 1 });
+      if (coffeeTimer > 0 && Math.random() < dt * 6) steamParticles.push({ x: 374 + Math.random() * 10, y: 486, vx: (Math.random() - 0.5) * 8, vy: -24, r: 4 + Math.random() * 3, life: 1 });
+
+      for (let i = smokeParticles.length - 1; i >= 0; i--) {
+        const p = smokeParticles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 9; p.life -= dt * 0.55;
+        if (p.life <= 0) smokeParticles.splice(i, 1);
+      }
+      for (let i = steamParticles.length - 1; i >= 0; i--) {
+        const p = steamParticles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 6; p.life -= dt * 0.9;
+        if (p.life <= 0) steamParticles.splice(i, 1);
+      }
+      for (let i = bubbleParticles.length - 1; i >= 0; i--) {
+        const p = bubbleParticles[i]; p.y += p.vy * dt; p.life -= dt * 1.1;
+        if (p.life <= 0) bubbleParticles.splice(i, 1);
+      }
+      for (let i = dustBurst.length - 1; i >= 0; i--) {
+        const p = dustBurst[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.8;
+        if (p.life <= 0) dustBurst.splice(i, 1);
+      }
+
+      drawWorld(t);
+    }
+
+    resize();
+    updateHUD();
+    requestAnimationFrame(loop);
+  } catch (err) {
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
